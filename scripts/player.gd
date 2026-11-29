@@ -7,6 +7,7 @@ extends CharacterBody3D
 @export var mouse_sensitivity: float = 0.0025
 @export var max_health: int = 100
 @export var magazine_size: int = 30
+@export var respawn_protection_seconds: float = 4.0
 
 @onready var head: Node3D = $Head
 @onready var camera: Camera3D = $Head/Camera3D
@@ -21,12 +22,15 @@ var fire_cooldown := 0.0
 var reload_time := 0.0
 var is_reloading := false
 var muzzle_time := 0.0
+var spawn_protection := 0.0
 var weapon_root: Node3D
 var muzzle_light: OmniLight3D
+var last_hud_state := ""
 
 func _ready() -> void:
     health = max_health
     ammo = magazine_size
+    spawn_protection = respawn_protection_seconds
     Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
     _create_weapon()
     _update_hud()
@@ -46,6 +50,7 @@ func _unhandled_input(event: InputEvent) -> void:
             _start_reload()
 
 func _physics_process(delta: float) -> void:
+    spawn_protection = maxf(0.0, spawn_protection - delta)
     fire_cooldown = maxf(0.0, fire_cooldown - delta)
     reload_time = maxf(0.0, reload_time - delta)
     muzzle_time = maxf(0.0, muzzle_time - delta)
@@ -167,14 +172,21 @@ func _start_reload() -> void:
     _update_hud()
 
 func take_damage(amount: int) -> void:
+    if spawn_protection > 0.0 or health <= 0:
+        return
     health = maxi(0, health - amount)
     if health == 0:
         health = max_health
         global_position = Vector3(0.0, 2.0, 8.0)
         velocity = Vector3.ZERO
+        spawn_protection = respawn_protection_seconds
     _update_hud()
 
 func _update_hud() -> void:
+    var state := "%d:%d:%d:%d" % [health, ammo, reserve_ammo, kills]
+    if state == last_hud_state:
+        return
+    last_hud_state = state
     var hud := get_tree().get_first_node_in_group("mobile_hud")
     if hud:
         hud.call("set_status", health, ammo, reserve_ammo, kills)
