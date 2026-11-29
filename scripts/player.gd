@@ -28,7 +28,7 @@ func _physics_process(delta: float) -> void:
     var input_2d := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
     input_2d = (input_2d + touch_move).limit_length(1.0)
 
-    var speed := sprint_speed if Input.is_action_pressed("sprint") else walk_speed
+    var speed := sprint_speed if Input.is_key_pressed(KEY_SHIFT) else walk_speed
     var direction := (global_transform.basis * Vector3(input_2d.x, 0, input_2d.y)).normalized()
 
     if not is_on_floor():
