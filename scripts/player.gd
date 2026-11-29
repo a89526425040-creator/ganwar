@@ -10,7 +10,6 @@ extends CharacterBody3D
 @onready var head: Node3D = $Head
 var look_pitch: float = 0.0
 var touch_move: Vector2 = Vector2.ZERO
-var touch_look_delta: Vector2 = Vector2.ZERO
 
 func _ready() -> void:
     Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
@@ -27,8 +26,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _physics_process(delta: float) -> void:
     var input_2d := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
-    input_2d += touch_move
-    input_2d = input_2d.limit_length(1.0)
+    input_2d = (input_2d + touch_move).limit_length(1.0)
 
     var speed := sprint_speed if Input.is_action_pressed("sprint") else walk_speed
     var direction := (global_transform.basis * Vector3(input_2d.x, 0, input_2d.y)).normalized()
@@ -41,19 +39,29 @@ func _physics_process(delta: float) -> void:
     velocity.x = direction.x * speed
     velocity.z = direction.z * speed
 
-    _try_step_up(direction)
+    _try_step_up(direction, speed)
     move_and_slide()
 
-func _try_step_up(direction: Vector3) -> void:
+func _try_step_up(direction: Vector3, speed: float) -> void:
     if not is_on_floor() or direction.length_squared() < 0.01:
         return
-    var horizontal := Vector3(direction.x, 0, direction.z) * maxf(walk_speed, sprint_speed) * get_physics_process_delta_time()
+
+    var horizontal := Vector3(direction.x, 0, direction.z) * speed * get_physics_process_delta_time()
     var up := Vector3.UP * step_height
-    var test_transform := global_transform
-    if test_move(test_transform, horizontal):
-        if not test_move(test_transform, up):
-            test_transform.origin += up
-            if not test_move(test_transform, horizontal):
-                test_transform.origin += horizontal
-                if test_move(test_transform, Vector3.DOWN * (step_height + 0.08)):
-                    global_position = test_transform.origin
+    var raised_transform := global_transform
+
+    # Only attempt a step if the normal movement is blocked by a low obstacle.
+    if not test_move(global_transform, horizontal):
+        return
+    if test_move(raised_transform, up):
+        return
+
+    raised_transform.origin += up
+    if test_move(raised_transform, horizontal):
+        return
+
+    raised_transform.origin += horizontal
+    var down_result := KinematicCollision3D.new()
+    if test_move(raised_transform, Vector3.DOWN * (step_height + 0.08), down_result):
+        # Move down exactly to the top surface instead of leaving the player floating.
+        global_position = raised_transform.origin + down_result.get_travel()
