@@ -19,6 +19,7 @@ var reserve_ammo := 120
 var kills := 0
 var fire_cooldown := 0.0
 var reload_time := 0.0
+var is_reloading := false
 var muzzle_time := 0.0
 var weapon_root: Node3D
 var muzzle_light: OmniLight3D
@@ -50,8 +51,6 @@ func _physics_process(delta: float) -> void:
     muzzle_time = maxf(0.0, muzzle_time - delta)
     if muzzle_light:
         muzzle_light.visible = muzzle_time > 0.0
-    if reload_time == 0.0 and ammo == 0 and reserve_ammo > 0:
-        _start_reload()
 
     var move_input := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
     if mobile_controls:
@@ -84,7 +83,6 @@ func _physics_process(delta: float) -> void:
         firing = firing or mobile_controls.fire_pressed
     if firing:
         _fire()
-
     _update_hud()
 
 func _apply_look(delta_pixels: Vector2) -> void:
@@ -126,7 +124,7 @@ func _create_fallback_rifle() -> void:
     weapon_root.add_child(body)
 
 func _fire() -> void:
-    if fire_cooldown > 0.0 or reload_time > 0.0:
+    if fire_cooldown > 0.0 or is_reloading:
         return
     if ammo <= 0:
         _start_reload()
@@ -141,7 +139,7 @@ func _fire() -> void:
     var origin := camera.global_position
     var end := origin + (-camera.global_transform.basis.z * 120.0)
     var query := PhysicsRayQueryParameters3D.create(origin, end)
-    query.exclude = [self]
+    query.exclude = [get_rid()]
     query.collision_mask = 1
     var hit := get_world_3d().direct_space_state.intersect_ray(query)
     if not hit.is_empty():
@@ -153,8 +151,9 @@ func _fire() -> void:
     _update_hud()
 
 func _start_reload() -> void:
-    if reload_time > 0.0 or ammo >= magazine_size or reserve_ammo <= 0:
+    if is_reloading or ammo >= magazine_size or reserve_ammo <= 0:
         return
+    is_reloading = true
     reload_time = 1.65
     await get_tree().create_timer(1.65).timeout
     if not is_inside_tree():
@@ -164,6 +163,7 @@ func _start_reload() -> void:
     ammo += loaded
     reserve_ammo -= loaded
     reload_time = 0.0
+    is_reloading = false
     _update_hud()
 
 func take_damage(amount: int) -> void:
