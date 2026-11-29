@@ -1,0 +1,57 @@
+name: Download tactical FPS map
+
+on:
+  push:
+    paths:
+      - ".github/workflows/download-map.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  download-map:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Download map with embedded textures
+        run: |
+          mkdir -p assets/maps
+          curl -L --fail --retry 3 "https://cdn.3dassets.dev/assets/27595/v1/model.glb" -o assets/maps/tactical-hill-town.glb
+          test -s assets/maps/tactical-hill-town.glb
+          file assets/maps/tactical-hill-town.glb
+          ls -lh assets/maps/tactical-hill-town.glb
+
+      - name: Add map documentation
+        run: |
+          cat > assets/maps/README.md <<'EOF'
+          # Tactical Shooter Hill Town
+
+          Starter scene for the game's tactical FPS map.
+
+          - File: tactical-hill-town.glb
+          - Format: binary glTF (GLB)
+          - Textures: embedded in the GLB
+          - License: CC0 1.0 Universal
+          - Source: https://3dassets.dev/packs/tactical-shooter-hill-town
+          - Scene download: https://cdn.3dassets.dev/assets/27595/v1/model.glb
+
+          The scene contains the complete starter arrangement from the asset pack.
+          Collision, navigation, spawn points, and gameplay logic must be configured in the game engine.
+          EOF
+
+      - name: Commit map to repository
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add assets/maps/
+          if git diff --cached --quiet; then
+            echo "No map changes to commit"
+            exit 0
+          fi
+          git commit -m "Add Tactical Shooter Hill Town map"
+          git push
