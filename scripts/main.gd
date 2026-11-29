@@ -4,7 +4,7 @@ const PLAYER_SCENE: PackedScene = preload("res://scenes/player.tscn")
 const ENEMY_SCRIPT: Script = preload("res://scripts/enemy.gd")
 const HUD_SCRIPT: Script = preload("res://scripts/mobile_controls.gd")
 
-var player: CharacterBody3D
+var player
 var hud: Control
 
 func _ready() -> void:
