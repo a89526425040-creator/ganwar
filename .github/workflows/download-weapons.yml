@@ -3,8 +3,6 @@ name: Download 3D weapon models
 on:
   push:
     branches: [main]
-    paths:
-      - ".github/workflows/download-weapons.yml"
   workflow_dispatch:
 
 permissions:
