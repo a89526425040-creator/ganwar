@@ -1,7 +1,6 @@
 extends Node3D
 
 const PLAYER_SCENE: PackedScene = preload("res://scenes/player.tscn")
-const ENEMY_SCRIPT: Script = preload("res://scripts/enemy.gd")
 const HUD_SCRIPT: Script = preload("res://scripts/mobile_controls.gd")
 
 var player
@@ -12,7 +11,6 @@ func _ready() -> void:
     _load_playable_map()
     _add_cover_props()
     _spawn_player()
-    _spawn_enemies()
     _create_hud()
 
 func _make_environment() -> void:
@@ -37,7 +35,6 @@ func _load_playable_map() -> void:
     if packed:
         var map_root := packed.instantiate()
         map_root.name = "ArcticStationFPS"
-        # The source level is 33.25 x 22 m; enlarge it to a medium-sized combat area.
         map_root.scale = Vector3.ONE * 1.5
         add_child(map_root)
         _prepare_map_meshes(map_root)
@@ -52,25 +49,31 @@ func _prepare_map_meshes(node: Node) -> void:
     for child in node.get_children():
         _prepare_map_meshes(child)
 
+# Use inexpensive box colliders instead of generating hundreds of detailed
+# triangle meshes. Large thin meshes (floors) are retained as simple slabs;
+# oversized solid meshes are skipped to avoid blocking the whole level.
 func _create_map_collisions(node: Node) -> void:
     if node is MeshInstance3D:
         var mesh_instance := node as MeshInstance3D
         if mesh_instance.mesh and mesh_instance.mesh.get_surface_count() > 0:
-            # Skip tiny decorative details; they do not need physics collision on mobile.
-            var bounds := mesh_instance.mesh.get_aabb().size
-            var largest_axis := maxf(bounds.x, maxf(bounds.y, bounds.z))
-            if largest_axis >= 0.65:
-                var shape := mesh_instance.mesh.create_trimesh_shape()
-                if shape:
-                    var body := StaticBody3D.new()
-                    body.name = "MapCollision_" + mesh_instance.name
-                    body.collision_layer = 1
-                    body.collision_mask = 1
-                    add_child(body)
-                    body.global_transform = mesh_instance.global_transform
-                    var collision := CollisionShape3D.new()
-                    collision.shape = shape
-                    body.add_child(collision)
+            var bounds := mesh_instance.mesh.get_aabb()
+            var size := bounds.size
+            var largest_axis := maxf(size.x, maxf(size.y, size.z))
+            var is_thin_floor := size.y <= 1.2 and maxf(size.x, size.z) >= 8.0
+            var is_regular_prop := largest_axis <= 12.0
+            if (is_thin_floor or is_regular_prop) and size.x > 0.08 and size.z > 0.08:
+                var box := BoxShape3D.new()
+                box.size = Vector3(maxf(size.x, 0.12), maxf(size.y, 0.2), maxf(size.z, 0.12))
+                var body := StaticBody3D.new()
+                body.name = "MapBoxCollision_" + mesh_instance.name
+                body.collision_layer = 1
+                body.collision_mask = 1
+                add_child(body)
+                body.global_transform = mesh_instance.global_transform
+                var collision := CollisionShape3D.new()
+                collision.shape = box
+                collision.position = bounds.position + size * 0.5
+                body.add_child(collision)
     for child in node.get_children():
         _create_map_collisions(child)
 
@@ -110,46 +113,6 @@ func _spawn_player() -> void:
     player.add_to_group("player")
     player.position = Vector3(0.0, 2.0, 14.0)
     add_child(player)
-
-func _spawn_enemies() -> void:
-    # Three bots keep the first mobile prototype responsive.
-    var enemy_positions := [
-        Vector3(-16.0, 2.0, -10.0),
-        Vector3(16.0, 2.0, -10.0),
-        Vector3(0.0, 2.0, -14.0)
-    ]
-    for i in range(enemy_positions.size()):
-        _create_enemy(enemy_positions[i], i % 2 == 0)
-
-func _create_enemy(pos: Vector3, counter_terrorist: bool) -> void:
-    var enemy := CharacterBody3D.new()
-    enemy.name = "Enemy_%s" % str(get_child_count())
-    enemy.set_script(ENEMY_SCRIPT)
-    enemy.position = pos
-    enemy.floor_max_angle = deg_to_rad(45.0)
-    var collision := CollisionShape3D.new()
-    var capsule := CapsuleShape3D.new()
-    capsule.radius = 0.38
-    capsule.height = 1.8
-    collision.shape = capsule
-    collision.position.y = 0.9
-    enemy.add_child(collision)
-
-    var model_path := "res://assets/characters/counter-terrorist.glb" if counter_terrorist else "res://assets/characters/terrorist.glb"
-    var model_scene := load(model_path) as PackedScene
-    if model_scene:
-        var model := model_scene.instantiate() as Node3D
-        model.scale = Vector3.ONE
-        enemy.add_child(model)
-        _prepare_map_meshes(model)
-    else:
-        var visual := MeshInstance3D.new()
-        var capsule_mesh := CapsuleMesh.new()
-        capsule_mesh.radius = 0.38
-        capsule_mesh.height = 1.8
-        visual.mesh = capsule_mesh
-        enemy.add_child(visual)
-    add_child(enemy)
 
 func _create_hud() -> void:
     var layer := CanvasLayer.new()
