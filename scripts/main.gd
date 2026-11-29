@@ -12,6 +12,7 @@ var pending_room_code := ""
 var pending_nickname := "Player"
 var hud: Control
 var local_player: CharacterBody3D
+var connection_attempt := 0
 
 func _ready() -> void:
     _make_environment()
@@ -23,6 +24,10 @@ func _ready() -> void:
         Fusion.room_joined.connect(_on_room_joined)
     if not Fusion.connected_to_photon.is_connected(_on_connected_to_photon):
         Fusion.connected_to_photon.connect(_on_connected_to_photon)
+    if not Fusion.connection_failed.is_connected(_on_connection_failed):
+        Fusion.connection_failed.connect(_on_connection_failed)
+    if not Fusion.connection_status_changed.is_connected(_on_connection_status_changed):
+        Fusion.connection_status_changed.connect(_on_connection_status_changed)
 
 func _create_network_spawner() -> void:
     spawner = FusionSpawner.new()
@@ -138,12 +143,37 @@ func _begin_connection(code: String) -> void:
     pending_nickname = nickname_edit.text.strip_edges()
     if pending_nickname.is_empty():
         pending_nickname = "Player"
-    status_label.text = "Подключение к Photon Cloud..."
+    connection_attempt += 1
+    var attempt_id := connection_attempt
+    status_label.text = "Подключение к Photon Cloud (EU)..."
     _set_lobby_buttons_enabled(false)
+    print("GunWar: connecting to Photon. User=", pending_nickname, " region=eu")
     Fusion.connect_to_photon(pending_nickname, "eu")
+    _watch_connection_timeout(attempt_id)
+
+func _watch_connection_timeout(attempt_id: int) -> void:
+    await get_tree().create_timer(25.0).timeout
+    if attempt_id != connection_attempt:
+        return
+    if not is_inside_tree() or not lobby_root.visible:
+        return
+    if not Fusion.is_connected_to_photon():
+        _show_lobby_error("Не удалось подключиться к Photon за 25 секунд. Проверь интернет, App ID и доступность Photon. Нажми «Создать комнату» ещё раз.")
+
+func _on_connection_failed(error: String) -> void:
+    print("GunWar: Photon connection failed: ", error)
+    connection_attempt += 1
+    _show_lobby_error("Ошибка подключения Photon: %s" % error)
+
+func _on_connection_status_changed(status: int) -> void:
+    print("GunWar: Photon connection status = ", status)
+    if lobby_root and lobby_root.visible and status != 1:
+        status_label.text = "Статус Photon: %d" % status
 
 func _on_connected_to_photon() -> void:
+    connection_attempt += 1
     status_label.text = "Photon подключён. Входим в комнату %s..." % pending_room_code
+    print("GunWar: connected to Photon, joining room ", pending_room_code)
     _join_room(pending_room_code)
 
 func _join_room(code: String) -> void:
@@ -153,6 +183,7 @@ func _join_room(code: String) -> void:
     Fusion.join_or_create_room(code, options)
 
 func _on_room_joined() -> void:
+    connection_attempt += 1
     lobby_root.visible = false
     var spawned := spawner.spawn() as CharacterBody3D
     if spawned == null:
