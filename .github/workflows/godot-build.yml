@@ -117,6 +117,11 @@ jobs:
             echo "Photon Fusion native library was not packaged into the APK."
             exit 1
           }
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump permissions GunWar-debug.apk | tee /tmp/apk-permissions.txt
+          grep -q "android.permission.INTERNET" /tmp/apk-permissions.txt || {
+            echo "Android INTERNET permission is missing; Photon Cloud cannot connect."
+            exit 1
+          }
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
