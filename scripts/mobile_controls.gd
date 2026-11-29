@@ -68,7 +68,7 @@ func _classify_touch(pos: Vector2, size: Vector2) -> String:
         return "jump"
     if pos.x > size.x - 112.0 and pos.y > size.y - 285.0 and pos.y < size.y - 165.0:
         return "reload"
-    if pos.x < 190.0 and pos.y > size.y - 125.0:
+    if pos.x > 190.0 and pos.x < 320.0 and pos.y > size.y - 145.0:
         return "sprint"
     return "look"
 
@@ -94,7 +94,7 @@ func _draw() -> void:
     _draw_button(Vector2(s.x - 74, s.y - 92), 52.0, "FIRE", fire_pressed, Color(0.8, 0.18, 0.12))
     _draw_button(Vector2(s.x - 205, s.y - 70), 37.0, "JUMP", jump_pressed, Color(0.2, 0.55, 0.8))
     _draw_button(Vector2(s.x - 74, s.y - 220), 34.0, "R", reload_pressed, Color(0.5, 0.5, 0.55))
-    _draw_button(Vector2(112, s.y - 230), 32.0, "RUN", sprint_pressed, Color(0.3, 0.55, 0.35))
+    _draw_button(Vector2(245, s.y - 100), 32.0, "RUN", sprint_pressed, Color(0.3, 0.55, 0.35))
 
 func _draw_button(center: Vector2, radius: float, label: String, pressed: bool, color: Color) -> void:
     var fill := color if pressed else Color(color.r, color.g, color.b, 0.42)
