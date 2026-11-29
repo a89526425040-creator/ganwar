@@ -19,8 +19,6 @@ func _ready() -> void:
     add_to_group("mobile_hud")
     set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
     mouse_filter = Control.MOUSE_FILTER_IGNORE
-
-func _process(_delta: float) -> void:
     queue_redraw()
 
 func consume_look_delta() -> Vector2:
@@ -29,10 +27,13 @@ func consume_look_delta() -> Vector2:
     return result
 
 func set_status(new_health: int, new_ammo: int, new_reserve: int, new_kills: int) -> void:
+    if health == new_health and ammo == new_ammo and reserve_ammo == new_reserve and kills == new_kills:
+        return
     health = new_health
     ammo = new_ammo
     reserve_ammo = new_reserve
     kills = new_kills
+    queue_redraw()
 
 func _input(event: InputEvent) -> void:
     var screen_size := get_viewport_rect().size
@@ -58,6 +59,7 @@ func _input(event: InputEvent) -> void:
         elif role == "look":
             look_delta += event.relative
     _refresh_buttons()
+    queue_redraw()
 
 func _classify_touch(pos: Vector2, size: Vector2) -> String:
     if pos.x < size.x * 0.42 and pos.y > size.y * 0.48:
