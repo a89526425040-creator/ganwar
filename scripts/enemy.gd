@@ -34,7 +34,7 @@ func _physics_process(delta: float) -> void:
     move_and_slide()
     if distance <= attack_distance and attack_cooldown <= 0.0:
         if player.has_method("take_damage"):
-            player.take_damage(attack_damage)
+            player.call("take_damage", attack_damage)
         attack_cooldown = 1.15
 
 func take_damage(amount: int) -> void:

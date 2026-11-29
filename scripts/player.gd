@@ -99,7 +99,7 @@ func _create_weapon() -> void:
 
     var packed := load("res://assets/weapons/assault-rifle.glb") as PackedScene
     if packed:
-        var rifle := packed.instantiate()
+        var rifle := packed.instantiate() as Node3D
         rifle.scale = Vector3.ONE * 0.16
         weapon_root.add_child(rifle)
     else:
@@ -145,8 +145,8 @@ func _fire() -> void:
     if not hit.is_empty():
         var target: Object = hit.get("collider")
         if target and target.has_method("take_damage"):
-            target.take_damage(34)
-            if target.has_method("is_dead") and target.is_dead():
+            target.call("take_damage", 34)
+            if target.has_method("is_dead") and bool(target.call("is_dead")):
                 kills += 1
     _update_hud()
 
@@ -177,4 +177,4 @@ func take_damage(amount: int) -> void:
 func _update_hud() -> void:
     var hud := get_tree().get_first_node_in_group("mobile_hud")
     if hud:
-        hud.set_status(health, ammo, reserve_ammo, kills)
+        hud.call("set_status", health, ammo, reserve_ammo, kills)

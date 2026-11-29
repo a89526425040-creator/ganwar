@@ -121,7 +121,7 @@ func _create_enemy(pos: Vector3, counter_terrorist: bool) -> void:
     var model_path := "res://assets/characters/counter-terrorist.glb" if counter_terrorist else "res://assets/characters/terrorist.glb"
     var model_scene := load(model_path) as PackedScene
     if model_scene:
-        var model := model_scene.instantiate()
+        var model := model_scene.instantiate() as Node3D
         model.scale = Vector3.ONE
         enemy.add_child(model)
     else:
