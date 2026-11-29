@@ -154,7 +154,7 @@ func _begin_connection(code: String) -> void:
     _set_lobby_buttons_enabled(false)
     print("GunWar: connecting to Photon. User=", pending_nickname, " region=eu")
     print("GunWar Photon diagnostics: ", _photon_diagnostics("before_connect"))
-    Fusion.connect_to_photon(pending_nickname, "eu")
+    Fusion.connect_to_photon(pending_nickname)
     _watch_connection_timeout(attempt_id)
 
 func _watch_connection_timeout(attempt_id: int) -> void:
