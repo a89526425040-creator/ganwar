@@ -25,6 +25,7 @@ var is_reloading := false
 var muzzle_time := 0.0
 var spawn_protection := 0.0
 var weapon_root: Node3D
+var remote_weapon_root: Node3D
 var muzzle_light: OmniLight3D
 var last_hud_state := ""
 var is_local_player := false
@@ -82,6 +83,7 @@ func _create_remote_character() -> void:
     remote_visual.scale = Vector3.ONE
     remote_visual.rotation_degrees.y = 180.0
     add_child(remote_visual)
+    _attach_remote_weapon()
     remote_last_position = global_position
     remote_animation_player = _find_animation_player(remote_visual)
     if remote_animation_player == null:
@@ -191,14 +193,14 @@ func _apply_look(delta_pixels: Vector2) -> void:
 func _create_weapon() -> void:
     weapon_root = Node3D.new()
     weapon_root.name = "FirstPersonWeapon"
-    weapon_root.position = Vector3(0.24, -0.22, -0.42)
+    weapon_root.position = Vector3(0.22, -0.18, -0.48)
     weapon_root.rotation_degrees = Vector3(0.0, 180.0, 0.0)
     camera.add_child(weapon_root)
 
     var packed := load("res://assets/weapons/assault-rifle.glb") as PackedScene
     if packed:
         var rifle := packed.instantiate() as Node3D
-        rifle.scale = Vector3.ONE * 0.16
+        rifle.scale = Vector3.ONE * 0.25
         weapon_root.add_child(rifle)
     else:
         _create_fallback_rifle()
@@ -210,6 +212,59 @@ func _create_weapon() -> void:
     muzzle_light.position = Vector3(0.0, 0.0, -0.55)
     muzzle_light.visible = false
     weapon_root.add_child(muzzle_light)
+
+func _attach_remote_weapon() -> void:
+    var packed := load("res://assets/weapons/assault-rifle.glb") as PackedScene
+    if packed == null or remote_visual == null:
+        push_warning("GunWar: remote rifle model could not be loaded.")
+        return
+    var rifle := packed.instantiate() as Node3D
+    if rifle == null:
+        push_warning("GunWar: remote rifle root is not Node3D.")
+        return
+    rifle.name = "RemoteAssaultRifle"
+    rifle.scale = Vector3.ONE * 0.42
+
+    var skeleton := _find_skeleton(remote_visual)
+    if skeleton != null:
+        var hand_bone := _find_right_hand_bone(skeleton)
+        if hand_bone >= 0:
+            var attachment := BoneAttachment3D.new()
+            attachment.name = "RightHandWeaponAttachment"
+            attachment.bone_name = skeleton.get_bone_name(hand_bone)
+            skeleton.add_child(attachment)
+            attachment.add_child(rifle)
+            rifle.position = Vector3(0.02, 0.0, -0.04)
+            rifle.rotation_degrees = Vector3(0.0, 180.0, 0.0)
+            remote_weapon_root = attachment
+            return
+
+    # Fallback: keep the rifle visible in front of the soldier if the imported
+    # skeleton does not expose a recognizable right-hand bone.
+    remote_weapon_root = Node3D.new()
+    remote_weapon_root.name = "RemoteWeaponFallback"
+    remote_weapon_root.position = Vector3(0.28, 1.05, -0.18)
+    remote_weapon_root.rotation_degrees = Vector3(0.0, 180.0, 0.0)
+    remote_visual.add_child(remote_weapon_root)
+    remote_weapon_root.add_child(rifle)
+
+func _find_skeleton(node: Node) -> Skeleton3D:
+    if node is Skeleton3D:
+        return node as Skeleton3D
+    for child in node.get_children():
+        var found := _find_skeleton(child)
+        if found != null:
+            return found
+    return null
+
+func _find_right_hand_bone(skeleton: Skeleton3D) -> int:
+    for bone_index in range(skeleton.get_bone_count()):
+        var bone_name := skeleton.get_bone_name(bone_index).to_lower().replace("-", "_").replace(" ", "_")
+        var is_right := bone_name.contains("right") or bone_name.contains("hand_r") or bone_name.contains("r_hand") or bone_name.ends_with("_r")
+        var is_hand := bone_name.contains("hand") or bone_name.contains("wrist")
+        if is_right and is_hand:
+            return bone_index
+    return -1
 
 func _create_fallback_rifle() -> void:
     var body := MeshInstance3D.new()
