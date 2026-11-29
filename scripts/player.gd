@@ -11,7 +11,7 @@ extends CharacterBody3D
 @onready var head: Node3D = $Head
 @onready var camera: Camera3D = $Head/Camera3D
 
-var mobile_controls: Node
+var mobile_controls
 var look_pitch := 0.0
 var health := 100
 var ammo := 30
