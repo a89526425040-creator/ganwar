@@ -1,13 +1,15 @@
 extends CharacterBody3D
 
-@export var move_speed: float = 2.15
-@export var attack_distance: float = 18.0
-@export var attack_damage: int = 8
+@export var move_speed: float = 1.8
+@export var attack_distance: float = 2.25
+@export var attack_damage: int = 5
 
 var health := 100
-var attack_cooldown := 0.8
+var attack_cooldown := 1.2
 var player: Node3D
 var dead := false
+var decision_timer := 0.0
+var move_direction := Vector3.ZERO
 
 func _ready() -> void:
     player = get_tree().get_first_node_in_group("player") as Node3D
@@ -16,26 +18,46 @@ func _ready() -> void:
 func _physics_process(delta: float) -> void:
     if dead or not is_instance_valid(player):
         return
+
     attack_cooldown = maxf(0.0, attack_cooldown - delta)
+    decision_timer -= delta
+
     var to_player := player.global_position - global_position
     to_player.y = 0.0
     var distance := to_player.length()
+
+    if decision_timer <= 0.0:
+        decision_timer = 0.12
+        if distance > attack_distance + 0.25:
+            move_direction = to_player.normalized()
+        else:
+            move_direction = Vector3.ZERO
+
     if distance > 0.1:
         look_at(Vector3(player.global_position.x, global_position.y, player.global_position.z), Vector3.UP)
-    if distance > 2.4:
-        var direction := to_player.normalized()
-        velocity.x = direction.x * move_speed
-        velocity.z = direction.z * move_speed
-    else:
-        velocity.x = move_toward(velocity.x, 0.0, move_speed)
-        velocity.z = move_toward(velocity.z, 0.0, move_speed)
+
+    velocity.x = move_direction.x * move_speed
+    velocity.z = move_direction.z * move_speed
     if not is_on_floor():
         velocity.y -= 18.0 * delta
+    else:
+        velocity.y = 0.0
     move_and_slide()
-    if distance <= attack_distance and attack_cooldown <= 0.0:
+
+    # Damage is possible only at close range and with a clear line of sight.
+    if distance <= attack_distance and attack_cooldown <= 0.0 and _can_see_player():
         if player.has_method("take_damage"):
             player.call("take_damage", attack_damage)
-        attack_cooldown = 1.15
+        attack_cooldown = 1.2
+
+func _can_see_player() -> bool:
+    var origin := global_position + Vector3.UP * 1.25
+    var target := player.global_position + Vector3.UP * 1.25
+    var query := PhysicsRayQueryParameters3D.create(origin, target)
+    query.exclude = [get_rid()]
+    query.collision_mask = 1
+    var hit := get_world_3d().direct_space_state.intersect_ray(query)
+    return not hit.is_empty() and hit.get("collider") == player
 
 func take_damage(amount: int) -> void:
     if dead:
