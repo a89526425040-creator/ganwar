@@ -28,6 +28,13 @@ var weapon_root: Node3D
 var muzzle_light: OmniLight3D
 var last_hud_state := ""
 var is_local_player := false
+var remote_visual: Node3D
+var remote_animation_player: AnimationPlayer
+var remote_idle_animation := ""
+var remote_walk_animation := ""
+var remote_run_animation := ""
+var remote_last_position := Vector3.ZERO
+var remote_animation_state := ""
 
 func _ready() -> void:
     add_to_group("network_players")
@@ -46,17 +53,79 @@ func _ready() -> void:
         camera.current = false
         _create_remote_character()
 
+func _process(delta: float) -> void:
+    if is_local_player or remote_visual == null or remote_animation_player == null:
+        return
+    if delta <= 0.0:
+        return
+    var frame_delta := global_position - remote_last_position
+    remote_last_position = global_position
+    var horizontal_speed := Vector2(frame_delta.x, frame_delta.z).length() / delta
+    var next_state := "idle"
+    if horizontal_speed > 0.35:
+        next_state = "run" if horizontal_speed >= 5.9 else "walk"
+    _play_remote_animation(next_state)
+
 func set_mobile_controls(controls: Node) -> void:
     mobile_controls = controls
 
 func _create_remote_character() -> void:
     var packed := load("res://assets/characters/counter-terrorist.glb") as PackedScene
-    if packed:
-        var visual := packed.instantiate() as Node3D
-        visual.name = "RemoteSoldierVisual"
-        visual.scale = Vector3.ONE
-        visual.rotation_degrees.y = 180.0
-        add_child(visual)
+    if packed == null:
+        push_warning("GunWar: counter-terrorist.glb could not be loaded.")
+        return
+    remote_visual = packed.instantiate() as Node3D
+    if remote_visual == null:
+        push_warning("GunWar: character scene root is not Node3D.")
+        return
+    remote_visual.name = "RemoteSoldierVisual"
+    remote_visual.scale = Vector3.ONE
+    remote_visual.rotation_degrees.y = 180.0
+    add_child(remote_visual)
+    remote_last_position = global_position
+    remote_animation_player = _find_animation_player(remote_visual)
+    if remote_animation_player == null:
+        push_warning("GunWar: no AnimationPlayer found in the character GLB.")
+        return
+    remote_idle_animation = _find_animation_name(["idle", "stand"])
+    remote_walk_animation = _find_animation_name(["walk", "walking"])
+    remote_run_animation = _find_animation_name(["run", "running", "sprint"])
+    if remote_idle_animation.is_empty():
+        push_warning("GunWar: Idle animation was not found. Available: %s" % [remote_animation_player.get_animation_list()])
+    _play_remote_animation("idle")
+
+func _find_animation_player(node: Node) -> AnimationPlayer:
+    if node is AnimationPlayer:
+        return node as AnimationPlayer
+    for child in node.get_children():
+        var found := _find_animation_player(child)
+        if found != null:
+            return found
+    return null
+
+func _find_animation_name(keywords: Array[String]) -> String:
+    if remote_animation_player == null:
+        return ""
+    for animation_name in remote_animation_player.get_animation_list():
+        var normalized := animation_name.to_lower()
+        for keyword in keywords:
+            if normalized.contains(keyword):
+                return animation_name
+    return ""
+
+func _play_remote_animation(state: String) -> void:
+    if remote_animation_player == null or state == remote_animation_state:
+        return
+    var animation_name := remote_idle_animation
+    if state == "walk" and not remote_walk_animation.is_empty():
+        animation_name = remote_walk_animation
+    elif state == "run" and not remote_run_animation.is_empty():
+        animation_name = remote_run_animation
+    if animation_name.is_empty():
+        return
+    remote_animation_state = state
+    if remote_animation_player.current_animation != animation_name or not remote_animation_player.is_playing():
+        remote_animation_player.play(animation_name, 0.18)
 
 func _unhandled_input(event: InputEvent) -> void:
     if not is_local_player:
