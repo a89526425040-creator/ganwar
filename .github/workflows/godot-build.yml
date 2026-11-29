@@ -95,7 +95,7 @@ jobs:
           test -f addons/fusion/fusion.gdextension
           test -f addons/fusion/bin/libfusion.android.template_debug.arm64.release.so
           test -f addons/fusion/bin/libfusion.android.template_release.arm64.release.so
-          grep -q 'app_id="1a99a4e9-8cfe-45e2-a6c8-0432da04da4c"' project.godot
+          grep -q 'app_id="7d1e9993-0f21-4205-98fa-6376b58f951b"' project.godot
           echo "Photon Android arm64 libraries and App ID are present."
           cat addons/fusion/fusion.gdextension
 
