@@ -11,6 +11,7 @@ var health := 100
 var ammo := 30
 var reserve_ammo := 120
 var kills := 0
+var room_code := ""
 var touch_roles: Dictionary = {}
 var joystick_origin := Vector2.ZERO
 var joystick_current := Vector2.ZERO
@@ -86,7 +87,7 @@ func _draw() -> void:
     draw_string(ThemeDB.fallback_font, Vector2(24, 42), "HP %d" % health, HORIZONTAL_ALIGNMENT_LEFT, -1, 25, Color(0.55, 1.0, 0.62))
     draw_string(ThemeDB.fallback_font, Vector2(24, 75), "KILLS %d" % kills, HORIZONTAL_ALIGNMENT_LEFT, -1, 19, Color.WHITE)
     draw_string(ThemeDB.fallback_font, Vector2(s.x - 205, 42), "%02d / %03d" % [ammo, reserve_ammo], HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Color.WHITE)
-    draw_string(ThemeDB.fallback_font, Vector2(s.x * 0.5 - 45, 42), "GUNWAR  |  RED TEAM", HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color(1.0, 0.78, 0.45))
+    draw_string(ThemeDB.fallback_font, Vector2(s.x * 0.5 - 45, 42), "GUNWAR  |  ROOM %s" % room_code, HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color(1.0, 0.78, 0.45))
 
     var left_center := Vector2(112, s.y - 116)
     draw_circle(left_center, 62.0, Color(0.08, 0.10, 0.12, 0.35))

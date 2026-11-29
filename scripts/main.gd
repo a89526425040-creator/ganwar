@@ -3,15 +3,183 @@ extends Node3D
 const PLAYER_SCENE: PackedScene = preload("res://scenes/player.tscn")
 const HUD_SCRIPT: Script = preload("res://scripts/mobile_controls.gd")
 
-var player
+var spawner: FusionSpawner
+var lobby_root: Control
+var status_label: Label
+var nickname_edit: LineEdit
+var room_edit: LineEdit
+var pending_room_code := ""
+var pending_nickname := "Player"
 var hud: Control
+var local_player: CharacterBody3D
 
 func _ready() -> void:
     _make_environment()
     _load_playable_map()
     _add_cover_props()
-    _spawn_player()
+    _create_network_spawner()
+    _create_lobby_ui()
+    if not Fusion.room_joined.is_connected(_on_room_joined):
+        Fusion.room_joined.connect(_on_room_joined)
+    if not Fusion.connected_to_photon.is_connected(_on_connected_to_photon):
+        Fusion.connected_to_photon.connect(_on_connected_to_photon)
+
+func _create_network_spawner() -> void:
+    spawner = FusionSpawner.new()
+    spawner.name = "FusionSpawner"
+    add_child(spawner)
+    spawner.add_spawnable_scene(PLAYER_SCENE)
+
+func _create_lobby_ui() -> void:
+    lobby_root = Control.new()
+    lobby_root.name = "NetworkLobby"
+    lobby_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    lobby_root.mouse_filter = Control.MOUSE_FILTER_STOP
+    add_child(lobby_root)
+
+    var shade := ColorRect.new()
+    shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    shade.color = Color(0.025, 0.04, 0.06, 0.88)
+    lobby_root.add_child(shade)
+
+    var center := CenterContainer.new()
+    center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    lobby_root.add_child(center)
+
+    var panel := PanelContainer.new()
+    panel.custom_minimum_size = Vector2(430, 0)
+    center.add_child(panel)
+
+    var margin := MarginContainer.new()
+    margin.add_theme_constant_override("margin_left", 28)
+    margin.add_theme_constant_override("margin_right", 28)
+    margin.add_theme_constant_override("margin_top", 24)
+    margin.add_theme_constant_override("margin_bottom", 24)
+    panel.add_child(margin)
+
+    var column := VBoxContainer.new()
+    column.add_theme_constant_override("separation", 12)
+    margin.add_child(column)
+
+    var title := Label.new()
+    title.text = "GUNWAR"
+    title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    title.add_theme_font_size_override("font_size", 38)
+    column.add_child(title)
+
+    var subtitle := Label.new()
+    subtitle.text = "ONLINE FPS  •  PHOTON CLOUD"
+    subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    subtitle.add_theme_font_size_override("font_size", 14)
+    column.add_child(subtitle)
+
+    var nick_label := Label.new()
+    nick_label.text = "Имя игрока"
+    column.add_child(nick_label)
+    nickname_edit = LineEdit.new()
+    nickname_edit.placeholder_text = "Введите имя"
+    nickname_edit.text = "Player%d" % randi_range(100, 999)
+    column.add_child(nickname_edit)
+
+    var create_button := Button.new()
+    create_button.text = "СОЗДАТЬ КОМНАТУ"
+    create_button.custom_minimum_size.y = 54
+    create_button.pressed.connect(_on_create_room_pressed)
+    column.add_child(create_button)
+
+    var separator := HSeparator.new()
+    column.add_child(separator)
+
+    var room_label := Label.new()
+    room_label.text = "Код комнаты для подключения"
+    column.add_child(room_label)
+    room_edit = LineEdit.new()
+    room_edit.placeholder_text = "Например: A7K92Q"
+    room_edit.max_length = 8
+    room_edit.text = ""
+    column.add_child(room_edit)
+
+    var join_button := Button.new()
+    join_button.text = "ВОЙТИ ПО КОДУ"
+    join_button.custom_minimum_size.y = 54
+    join_button.pressed.connect(_on_join_room_pressed)
+    column.add_child(join_button)
+
+    status_label = Label.new()
+    status_label.text = "Создай комнату или введи код друга."
+    status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+    status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    column.add_child(status_label)
+
+    var footer := Label.new()
+    footer.text = "До 10 игроков • Регион EU"
+    footer.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    footer.add_theme_font_size_override("font_size", 13)
+    column.add_child(footer)
+
+func _on_create_room_pressed() -> void:
+    var code := _generate_room_code()
+    room_edit.text = code
+    _begin_connection(code)
+
+func _on_join_room_pressed() -> void:
+    var code := room_edit.text.strip_edges().to_upper()
+    if code.length() < 4:
+        status_label.text = "Введи корректный код комнаты (от 4 символов)."
+        return
+    _begin_connection(code)
+
+func _begin_connection(code: String) -> void:
+    if Fusion.is_connected_to_photon():
+        status_label.text = "Подключаемся к комнате %s..." % code
+        _join_room(code)
+        return
+    pending_room_code = code
+    pending_nickname = nickname_edit.text.strip_edges()
+    if pending_nickname.is_empty():
+        pending_nickname = "Player"
+    status_label.text = "Подключение к Photon Cloud..."
+    _set_lobby_buttons_enabled(false)
+    Fusion.connect_to_photon(pending_nickname, "eu")
+
+func _on_connected_to_photon() -> void:
+    status_label.text = "Photon подключён. Входим в комнату %s..." % pending_room_code
+    _join_room(pending_room_code)
+
+func _join_room(code: String) -> void:
+    pending_room_code = code
+    var options := FusionRoomOptions.new()
+    options.max_players = 10
+    Fusion.join_or_create_room(code, options)
+
+func _on_room_joined() -> void:
+    lobby_root.visible = false
+    var spawned := spawner.spawn() as CharacterBody3D
+    if spawned == null:
+        _show_lobby_error("Photon не смог создать сетевого игрока.")
+        return
+    local_player = spawned
+    local_player.name = "Player_%s" % str(Fusion.get_local_player_id())
+    local_player.add_to_group("network_players")
+    local_player.position = Vector3(randf_range(-5.0, 5.0), 2.0, randf_range(9.0, 15.0))
     _create_hud()
+    print("GunWar joined room: ", pending_room_code)
+
+func _show_lobby_error(message: String) -> void:
+    lobby_root.visible = true
+    status_label.text = message
+    _set_lobby_buttons_enabled(true)
+
+func _set_lobby_buttons_enabled(enabled: bool) -> void:
+    for child in lobby_root.find_children("*", "Button", true, false):
+        child.disabled = not enabled
+
+func _generate_room_code() -> String:
+    const alphabet := "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+    var result := ""
+    for i in range(6):
+        result += alphabet.substr(randi_range(0, alphabet.length() - 1), 1)
+    return result
 
 func _make_environment() -> void:
     var world := WorldEnvironment.new()
@@ -49,9 +217,6 @@ func _prepare_map_meshes(node: Node) -> void:
     for child in node.get_children():
         _prepare_map_meshes(child)
 
-# Use inexpensive box colliders instead of generating hundreds of detailed
-# triangle meshes. Large thin meshes (floors) are retained as simple slabs;
-# oversized solid meshes are skipped to avoid blocking the whole level.
 func _create_map_collisions(node: Node) -> void:
     if node is MeshInstance3D:
         var mesh_instance := node as MeshInstance3D
@@ -107,13 +272,6 @@ func _add_box(label: String, pos: Vector3, size: Vector3, color: Color) -> void:
     body.add_child(mesh_instance)
     add_child(body)
 
-func _spawn_player() -> void:
-    player = PLAYER_SCENE.instantiate() as CharacterBody3D
-    player.name = "Player"
-    player.add_to_group("player")
-    player.position = Vector3(0.0, 2.0, 14.0)
-    add_child(player)
-
 func _create_hud() -> void:
     var layer := CanvasLayer.new()
     layer.name = "MobileHUDLayer"
@@ -121,5 +279,6 @@ func _create_hud() -> void:
     hud = Control.new()
     hud.name = "MobileHUD"
     hud.set_script(HUD_SCRIPT)
+    hud.room_code = pending_room_code
     layer.add_child(hud)
-    player.set_mobile_controls(hud)
+    local_player.set_mobile_controls(hud)

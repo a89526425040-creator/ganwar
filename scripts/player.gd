@@ -7,12 +7,13 @@ extends CharacterBody3D
 @export var mouse_sensitivity: float = 0.0025
 @export var max_health: int = 100
 @export var magazine_size: int = 30
-@export var respawn_protection_seconds: float = 4.0
+@export var respawn_protection_seconds: float = 2.0
 
 @onready var head: Node3D = $Head
 @onready var camera: Camera3D = $Head/Camera3D
+@onready var replicator: FusionSharedReplicator = $FusionSharedReplicator
 
-var mobile_controls
+var mobile_controls: Node
 var look_pitch := 0.0
 var health := 100
 var ammo := 30
@@ -26,19 +27,40 @@ var spawn_protection := 0.0
 var weapon_root: Node3D
 var muzzle_light: OmniLight3D
 var last_hud_state := ""
+var is_local_player := false
 
 func _ready() -> void:
-    health = max_health
-    ammo = magazine_size
-    spawn_protection = respawn_protection_seconds
-    Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-    _create_weapon()
-    _update_hud()
+    add_to_group("network_players")
+    is_local_player = replicator.has_authority()
+    collision_layer = 2
+    collision_mask = 1 if is_local_player else 0
+    if is_local_player:
+        health = max_health
+        ammo = magazine_size
+        spawn_protection = respawn_protection_seconds
+        camera.current = true
+        Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+        _create_weapon()
+        _update_hud()
+    else:
+        camera.current = false
+        _create_remote_character()
 
 func set_mobile_controls(controls: Node) -> void:
     mobile_controls = controls
 
+func _create_remote_character() -> void:
+    var packed := load("res://assets/characters/counter-terrorist.glb") as PackedScene
+    if packed:
+        var visual := packed.instantiate() as Node3D
+        visual.name = "RemoteSoldierVisual"
+        visual.scale = Vector3.ONE
+        visual.rotation_degrees.y = 180.0
+        add_child(visual)
+
 func _unhandled_input(event: InputEvent) -> void:
+    if not is_local_player:
+        return
     if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
         _apply_look(event.relative)
     elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
@@ -50,6 +72,8 @@ func _unhandled_input(event: InputEvent) -> void:
             _start_reload()
 
 func _physics_process(delta: float) -> void:
+    if not is_local_player:
+        return
     spawn_protection = maxf(0.0, spawn_protection - delta)
     fire_cooldown = maxf(0.0, fire_cooldown - delta)
     reload_time = maxf(0.0, reload_time - delta)
@@ -145,14 +169,34 @@ func _fire() -> void:
     var end := origin + (-camera.global_transform.basis.z * 120.0)
     var query := PhysicsRayQueryParameters3D.create(origin, end)
     query.exclude = [get_rid()]
-    query.collision_mask = 1
+    query.collision_mask = 3
     var hit := get_world_3d().direct_space_state.intersect_ray(query)
     if not hit.is_empty():
         var target: Object = hit.get("collider")
-        if target and target.has_method("take_damage"):
-            target.call("take_damage", 34)
-            if target.has_method("is_dead") and bool(target.call("is_dead")):
-                kills += 1
+        if target and target.has_method("request_network_damage"):
+            target.call("request_network_damage", 34, Fusion.get_local_player_id())
+    _update_hud()
+
+func request_network_damage(amount: int, attacker_id: int) -> void:
+    if amount <= 0:
+        return
+    Fusion.rpc(_apply_network_damage, amount, attacker_id)
+
+@rpc("any_peer", "call_local")
+func _apply_network_damage(amount: int, attacker_id: int) -> void:
+    if health <= 0:
+        return
+    health = maxi(0, health - amount)
+    if health == 0:
+        if attacker_id == Fusion.get_local_player_id():
+            for candidate in get_tree().get_nodes_in_group("network_players"):
+                if candidate is CharacterBody3D and candidate.is_local_player:
+                    candidate.kills += 1
+                    candidate._update_hud()
+        health = max_health
+        global_position = Vector3(randf_range(-5.0, 5.0), 2.0, randf_range(9.0, 15.0))
+        velocity = Vector3.ZERO
+        spawn_protection = respawn_protection_seconds
     _update_hud()
 
 func _start_reload() -> void:
@@ -171,22 +215,13 @@ func _start_reload() -> void:
     is_reloading = false
     _update_hud()
 
-func take_damage(amount: int) -> void:
-    if spawn_protection > 0.0 or health <= 0:
-        return
-    health = maxi(0, health - amount)
-    if health == 0:
-        health = max_health
-        global_position = Vector3(0.0, 2.0, 14.0)
-        velocity = Vector3.ZERO
-        spawn_protection = respawn_protection_seconds
-    _update_hud()
-
 func _update_hud() -> void:
+    if not is_local_player:
+        return
     var state := "%d:%d:%d:%d" % [health, ammo, reserve_ammo, kills]
     if state == last_hud_state:
         return
     last_hud_state = state
-    var hud := get_tree().get_first_node_in_group("mobile_hud")
-    if hud:
-        hud.call("set_status", health, ammo, reserve_ammo, kills)
+    var active_hud := get_tree().get_first_node_in_group("mobile_hud")
+    if active_hud:
+        active_hud.call("set_status", health, ammo, reserve_ammo, kills)
