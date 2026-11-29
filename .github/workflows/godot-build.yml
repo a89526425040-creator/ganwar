@@ -43,21 +43,35 @@ jobs:
           yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --licenses
           "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --install "platform-tools" "platforms;android-35" "build-tools;35.0.0" "cmake;3.10.2.4988404" "ndk;28.1.13356709"
 
-      - name: Create Android debug keystore
+      - name: Prepare persistent signing-key cache
+        run: mkdir -p "$RUNNER_TEMP/godot"
+
+      - name: Restore persistent GunWar signing key
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/godot/gunwar-signing.keystore
+          key: gunwar-android-signing-v1
+
+      - name: Create signing key on first build
         run: |
-          mkdir -p "$RUNNER_TEMP/godot"
-          keytool -genkeypair -v \
-            -keystore "$RUNNER_TEMP/godot/debug.keystore" \
-            -storepass android \
-            -alias androiddebugkey \
-            -keypass android \
-            -keyalg RSA \
-            -keysize 2048 \
-            -validity 10000 \
-            -dname "cn=Godot, ou=Godot Engine, o=Stichting Godot, c=NL"
-          echo "GODOT_ANDROID_KEYSTORE_DEBUG_PATH=$RUNNER_TEMP/godot/debug.keystore" >> "$GITHUB_ENV"
-          echo "GODOT_ANDROID_KEYSTORE_DEBUG_USER=androiddebugkey" >> "$GITHUB_ENV"
-          echo "GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD=android" >> "$GITHUB_ENV"
+          KEYSTORE="$RUNNER_TEMP/godot/gunwar-signing.keystore"
+          if [ ! -f "$KEYSTORE" ]; then
+            keytool -genkeypair -v \
+              -keystore "$KEYSTORE" \
+              -storepass gunwar-prototype-key \
+              -alias gunwar \
+              -keypass gunwar-prototype-key \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -dname "cn=GunWar Android, ou=Development, o=GunWar, c=US"
+            echo "Created first persistent GunWar signing key; Actions cache will preserve it."
+          else
+            echo "Restored persistent GunWar signing key."
+          fi
+          echo "GODOT_ANDROID_KEYSTORE_DEBUG_PATH=$KEYSTORE" >> "$GITHUB_ENV"
+          echo "GODOT_ANDROID_KEYSTORE_DEBUG_USER=gunwar" >> "$GITHUB_ENV"
+          echo "GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD=gunwar-prototype-key" >> "$GITHUB_ENV"
 
       - name: Download and install Photon Fusion Godot SDK 3.0.0 Preview Build 684
         run: |
