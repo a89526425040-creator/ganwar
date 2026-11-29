@@ -177,7 +177,7 @@ func take_damage(amount: int) -> void:
     health = maxi(0, health - amount)
     if health == 0:
         health = max_health
-        global_position = Vector3(0.0, 2.0, 8.0)
+        global_position = Vector3(0.0, 2.0, 14.0)
         velocity = Vector3.ZERO
         spawn_protection = respawn_protection_seconds
     _update_hud()
