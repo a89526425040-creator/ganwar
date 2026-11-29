@@ -1,67 +1,180 @@
 extends CharacterBody3D
 
-@export var walk_speed: float = 5.5
-@export var sprint_speed: float = 8.0
-@export var jump_velocity: float = 5.2
-@export var mouse_sensitivity: float = 0.0022
-@export var step_height: float = 0.38
+@export var walk_speed: float = 5.2
+@export var sprint_speed: float = 7.4
+@export var jump_velocity: float = 5.0
 @export var gravity: float = 18.0
+@export var mouse_sensitivity: float = 0.0025
+@export var max_health: int = 100
+@export var magazine_size: int = 30
 
 @onready var head: Node3D = $Head
-var look_pitch: float = 0.0
-var touch_move: Vector2 = Vector2.ZERO
+@onready var camera: Camera3D = $Head/Camera3D
+
+var mobile_controls: Node
+var look_pitch := 0.0
+var health := 100
+var ammo := 30
+var reserve_ammo := 120
+var kills := 0
+var fire_cooldown := 0.0
+var reload_time := 0.0
+var muzzle_time := 0.0
+var weapon_root: Node3D
+var muzzle_light: OmniLight3D
 
 func _ready() -> void:
+    health = max_health
+    ammo = magazine_size
     Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+    _create_weapon()
+    _update_hud()
+
+func set_mobile_controls(controls: Node) -> void:
+    mobile_controls = controls
 
 func _unhandled_input(event: InputEvent) -> void:
     if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-        rotate_y(-event.relative.x * mouse_sensitivity)
-        look_pitch = clampf(look_pitch - event.relative.y * mouse_sensitivity, deg_to_rad(-85), deg_to_rad(85))
-        head.rotation.x = look_pitch
-    if event is InputEventKey and event.keycode == KEY_ESCAPE and event.pressed:
-        Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-    if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+        _apply_look(event.relative)
+    elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
         Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+    elif event is InputEventKey and event.pressed:
+        if event.keycode == KEY_ESCAPE:
+            Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+        elif event.keycode == KEY_R:
+            _start_reload()
 
 func _physics_process(delta: float) -> void:
-    var input_2d := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
-    input_2d = (input_2d + touch_move).limit_length(1.0)
+    fire_cooldown = maxf(0.0, fire_cooldown - delta)
+    reload_time = maxf(0.0, reload_time - delta)
+    muzzle_time = maxf(0.0, muzzle_time - delta)
+    if muzzle_light:
+        muzzle_light.visible = muzzle_time > 0.0
+    if reload_time == 0.0 and ammo == 0 and reserve_ammo > 0:
+        _start_reload()
 
-    var speed := sprint_speed if Input.is_key_pressed(KEY_SHIFT) else walk_speed
-    var direction := (global_transform.basis * Vector3(input_2d.x, 0, input_2d.y)).normalized()
+    var move_input := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+    if mobile_controls:
+        move_input = (move_input + mobile_controls.move_vector).limit_length(1.0)
+        var touch_look: Vector2 = mobile_controls.consume_look_delta()
+        if touch_look.length_squared() > 0.0:
+            _apply_look(touch_look)
+        if mobile_controls.jump_pressed and is_on_floor():
+            velocity.y = jump_velocity
+        if mobile_controls.reload_pressed:
+            _start_reload()
+
+    var sprinting := Input.is_key_pressed(KEY_SHIFT)
+    if mobile_controls:
+        sprinting = sprinting or mobile_controls.sprint_pressed
+    var speed := sprint_speed if sprinting else walk_speed
+    var direction := (global_transform.basis * Vector3(move_input.x, 0.0, move_input.y)).normalized()
 
     if not is_on_floor():
         velocity.y -= gravity * delta
-    elif Input.is_action_just_pressed("jump"):
+    elif Input.is_action_just_pressed("jump") or (mobile_controls and mobile_controls.jump_pressed):
         velocity.y = jump_velocity
 
     velocity.x = direction.x * speed
     velocity.z = direction.z * speed
-
-    _try_step_up(direction, speed)
     move_and_slide()
 
-func _try_step_up(direction: Vector3, speed: float) -> void:
-    if not is_on_floor() or direction.length_squared() < 0.01:
-        return
+    var firing := Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
+    if mobile_controls:
+        firing = firing or mobile_controls.fire_pressed
+    if firing:
+        _fire()
 
-    var horizontal := Vector3(direction.x, 0, direction.z) * speed * get_physics_process_delta_time()
-    var up := Vector3.UP * step_height
-    var raised_transform := global_transform
+    _update_hud()
 
-    # Only attempt a step if the normal movement is blocked by a low obstacle.
-    if not test_move(global_transform, horizontal):
-        return
-    if test_move(raised_transform, up):
-        return
+func _apply_look(delta_pixels: Vector2) -> void:
+    rotate_y(-delta_pixels.x * mouse_sensitivity)
+    look_pitch = clampf(look_pitch - delta_pixels.y * mouse_sensitivity, deg_to_rad(-84.0), deg_to_rad(84.0))
+    head.rotation.x = look_pitch
 
-    raised_transform.origin += up
-    if test_move(raised_transform, horizontal):
-        return
+func _create_weapon() -> void:
+    weapon_root = Node3D.new()
+    weapon_root.name = "FirstPersonWeapon"
+    weapon_root.position = Vector3(0.24, -0.22, -0.42)
+    weapon_root.rotation_degrees = Vector3(0.0, 180.0, 0.0)
+    camera.add_child(weapon_root)
 
-    raised_transform.origin += horizontal
-    var down_result := KinematicCollision3D.new()
-    if test_move(raised_transform, Vector3.DOWN * (step_height + 0.08), down_result):
-        # Move down exactly to the top surface instead of leaving the player floating.
-        global_position = raised_transform.origin + down_result.get_travel()
+    var packed := load("res://assets/weapons/assault-rifle.glb") as PackedScene
+    if packed:
+        var rifle := packed.instantiate()
+        rifle.scale = Vector3.ONE * 0.16
+        weapon_root.add_child(rifle)
+    else:
+        _create_fallback_rifle()
+
+    muzzle_light = OmniLight3D.new()
+    muzzle_light.light_color = Color(1.0, 0.72, 0.28)
+    muzzle_light.light_energy = 2.0
+    muzzle_light.omni_range = 2.0
+    muzzle_light.position = Vector3(0.0, 0.0, -0.55)
+    muzzle_light.visible = false
+    weapon_root.add_child(muzzle_light)
+
+func _create_fallback_rifle() -> void:
+    var body := MeshInstance3D.new()
+    var mesh := BoxMesh.new()
+    mesh.size = Vector3(0.10, 0.11, 0.58)
+    body.mesh = mesh
+    var material := StandardMaterial3D.new()
+    material.albedo_color = Color(0.12, 0.14, 0.13)
+    body.material_override = material
+    weapon_root.add_child(body)
+
+func _fire() -> void:
+    if fire_cooldown > 0.0 or reload_time > 0.0:
+        return
+    if ammo <= 0:
+        _start_reload()
+        return
+    ammo -= 1
+    fire_cooldown = 0.105
+    muzzle_time = 0.045
+    weapon_root.position.z = -0.37
+    var tween := create_tween()
+    tween.tween_property(weapon_root, "position:z", -0.42, 0.07)
+
+    var origin := camera.global_position
+    var end := origin + (-camera.global_transform.basis.z * 120.0)
+    var query := PhysicsRayQueryParameters3D.create(origin, end)
+    query.exclude = [self]
+    query.collision_mask = 1
+    var hit := get_world_3d().direct_space_state.intersect_ray(query)
+    if not hit.is_empty():
+        var target: Object = hit.get("collider")
+        if target and target.has_method("take_damage"):
+            target.take_damage(34)
+            if target.has_method("is_dead") and target.is_dead():
+                kills += 1
+    _update_hud()
+
+func _start_reload() -> void:
+    if reload_time > 0.0 or ammo >= magazine_size or reserve_ammo <= 0:
+        return
+    reload_time = 1.65
+    await get_tree().create_timer(1.65).timeout
+    if not is_inside_tree():
+        return
+    var needed := magazine_size - ammo
+    var loaded := mini(needed, reserve_ammo)
+    ammo += loaded
+    reserve_ammo -= loaded
+    reload_time = 0.0
+    _update_hud()
+
+func take_damage(amount: int) -> void:
+    health = maxi(0, health - amount)
+    if health == 0:
+        health = max_health
+        global_position = Vector3(0.0, 2.0, 8.0)
+        velocity = Vector3.ZERO
+    _update_hud()
+
+func _update_hud() -> void:
+    var hud := get_tree().get_first_node_in_group("mobile_hud")
+    if hud:
+        hud.set_status(health, ammo, reserve_ammo, kills)

@@ -1,23 +1,26 @@
-# GunWar — Godot 4.5 prototype
+# GunWar — Android FPS prototype
 
-A Counter-Strike-inspired first-person shooter prototype.
+Playable offline first-person shooter prototype for Android (Godot 4.5.1).
 
-## Current prototype
-- Godot 4.5, GL Compatibility renderer for Android/Windows.
-- CharacterBody3D player with capsule collision.
-- First-person camera, WASD movement, sprint and jump.
-- Basic automatic step-up attempt for low obstacles.
-- Test arena with floor, solid walls, crates and a ramp.
+## Included
+- Tactical Hill Town GLB map with generated mesh collision.
+- First-person player with touch joystick, swipe-look, sprint, jump, fire and reload.
+- Assault rifle model, automatic fire, magazine and reserve ammo.
+- Terrorist and counter-terrorist enemy models with simple chase/attack AI.
+- Health, kills and ammo HUD.
 
 ## Controls
-- WASD: move
-- Mouse: look
-- Shift: sprint
-- Space: jump
-- Escape: release mouse
+- Left virtual joystick: move.
+- Drag on the right side: look around.
+- FIRE: automatic rifle fire.
+- JUMP: jump.
+- RUN: sprint.
+- R: reload.
+- Desktop testing: WASD, mouse, Shift, Space, R and left mouse button.
 
-## Collision setup
-The player uses a CharacterBody3D with a CapsuleShape3D. Static map geometry must use StaticBody3D/CollisionShape3D or imported collision geometry. Visual meshes alone do not block the player.
+This is an offline gameplay prototype. Online multiplayer, sound, advanced weapon animations, objective modes and polished menus are not included yet.
 
-## Assets
-Existing GLB assets are kept under assets/. The current test arena is generated from primitive collision geometry so movement can be validated before replacing it with the detailed map.
+## Asset credits
+- Infantry Soldier and Desert Soldier by vinish.dev, CC BY 4.0.
+- Assault Rifle and Service Pistol models by Tevy, CC0 1.0.
+- Tactical Shooter Hill Town scene, CC0 1.0.
