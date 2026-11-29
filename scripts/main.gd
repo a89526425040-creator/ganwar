@@ -13,6 +13,8 @@ var pending_nickname := "Player"
 var hud: Control
 var local_player: CharacterBody3D
 var connection_attempt := 0
+var connection_stage := "lobby_ready"
+var last_photon_status := 0
 
 func _ready() -> void:
     _make_environment()
@@ -136,7 +138,9 @@ func _on_join_room_pressed() -> void:
 
 func _begin_connection(code: String) -> void:
     if Fusion.is_connected_to_photon():
+        connection_stage = "joining_room"
         status_label.text = "Подключаемся к комнате %s..." % code
+        print("GunWar Photon diagnostics: ", _photon_diagnostics("already_connected"))
         _join_room(code)
         return
     pending_room_code = code
@@ -145,9 +149,11 @@ func _begin_connection(code: String) -> void:
         pending_nickname = "Player"
     connection_attempt += 1
     var attempt_id := connection_attempt
+    connection_stage = "connecting_to_photon_cloud"
     status_label.text = "Подключение к Photon Cloud (EU)..."
     _set_lobby_buttons_enabled(false)
     print("GunWar: connecting to Photon. User=", pending_nickname, " region=eu")
+    print("GunWar Photon diagnostics: ", _photon_diagnostics("before_connect"))
     Fusion.connect_to_photon(pending_nickname, "eu")
     _watch_connection_timeout(attempt_id)
 
@@ -158,31 +164,38 @@ func _watch_connection_timeout(attempt_id: int) -> void:
     if not is_inside_tree() or not lobby_root.visible:
         return
     if not Fusion.is_connected_to_photon():
-        _show_lobby_error("Не удалось подключиться к Photon за 25 секунд. Проверь интернет, App ID и доступность Photon. Нажми «Создать комнату» ещё раз.")
+        _show_lobby_error(_format_photon_error("Тайм-аут: Photon не подключился за 25 секунд."))
 
 func _on_connection_failed(error: String) -> void:
     print("GunWar: Photon connection failed: ", error)
+    print("GunWar Photon diagnostics: ", _photon_diagnostics(error))
     connection_attempt += 1
-    _show_lobby_error("Ошибка подключения Photon: %s" % error)
+    _show_lobby_error(_format_photon_error(error))
 
 func _on_connection_status_changed(status: int) -> void:
+    last_photon_status = status
     print("GunWar: Photon connection status = ", status)
+    print("GunWar Photon diagnostics: ", _photon_diagnostics("status_changed"))
     if lobby_root and lobby_root.visible and status != 1:
-        status_label.text = "Статус Photon: %d" % status
+        status_label.text = "Статус Photon: %d (%s)" % [status, _photon_status_name(status)]
 
 func _on_connected_to_photon() -> void:
+    connection_stage = "joining_room"
     connection_attempt += 1
     status_label.text = "Photon подключён. Входим в комнату %s..." % pending_room_code
+    print("GunWar Photon diagnostics: ", _photon_diagnostics("connected_to_photon"))
     print("GunWar: connected to Photon, joining room ", pending_room_code)
     _join_room(pending_room_code)
 
 func _join_room(code: String) -> void:
+    connection_stage = "joining_room"
     pending_room_code = code
     var options := FusionRoomOptions.new()
     options.max_players = 10
     Fusion.join_or_create_room(code, options)
 
 func _on_room_joined() -> void:
+    connection_stage = "spawning_player"
     connection_attempt += 1
     lobby_root.visible = false
     var spawned := spawner.spawn() as CharacterBody3D
@@ -199,7 +212,32 @@ func _on_room_joined() -> void:
 func _show_lobby_error(message: String) -> void:
     lobby_root.visible = true
     status_label.text = message
+    status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
     _set_lobby_buttons_enabled(true)
+
+func _format_photon_error(error: String) -> String:
+    return "ОШИБКА PHOTON\\nЭтап: %s\\nКод статуса: %d (%s)\\nПодключён: %s\\nSDK и настройки: см. диагностику ниже\\nОтвет Photon: %s\\n\\nСделай скрин этого сообщения или перепиши его полностью." % [connection_stage, last_photon_status, _photon_status_name(last_photon_status), str(Fusion.is_connected_to_photon()), error]
+
+func _photon_diagnostics(reason: String) -> String:
+    var app_id := str(ProjectSettings.get_setting("fusion/connection/app_id", ""))
+    var masked_app_id := "<не задан>"
+    if app_id.length() >= 9:
+        masked_app_id = app_id.substr(0, 4) + "..." + app_id.substr(app_id.length() - 4, 4)
+    elif not app_id.is_empty():
+        masked_app_id = "<задан, длина %d>" % app_id.length()
+    var app_version := str(ProjectSettings.get_setting("fusion/connection/app_version", ""))
+    var region := str(ProjectSettings.get_setting("fusion/connection/default_region", ""))
+    return "reason=%s stage=%s status=%d(%s) initialized=%s connected=%s app_id=%s app_version=%s configured_region=%s requested_region=eu room=%s" % [reason, connection_stage, last_photon_status, _photon_status_name(last_photon_status), str(Fusion.is_initialized()), str(Fusion.is_connected_to_photon()), masked_app_id, app_version, region, pending_room_code]
+
+func _photon_status_name(status: int) -> String:
+    match status:
+        0: return "DISCONNECTED"
+        1: return "CONNECTING_TO_PHOTON"
+        2: return "CONNECTED_TO_PHOTON"
+        3: return "JOINING_ROOM"
+        4: return "IN_ROOM"
+        5: return "ERROR"
+        _: return "UNKNOWN"
 
 func _set_lobby_buttons_enabled(enabled: bool) -> void:
     for child in lobby_root.find_children("*", "Button", true, false):
