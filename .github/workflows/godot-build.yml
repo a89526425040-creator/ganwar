@@ -59,6 +59,23 @@ jobs:
           echo "GODOT_ANDROID_KEYSTORE_DEBUG_USER=androiddebugkey" >> "$GITHUB_ENV"
           echo "GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD=android" >> "$GITHUB_ENV"
 
+      - name: Download and install Photon Fusion Godot SDK 3.0.0 Preview Build 684
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y p7zip-full
+          wget -q "https://github.com/a89526425040-creator/ganwar/releases/download/photon-sdk/photon-fusion-godot4.6-3.0.0-preview-684.7z" -O /tmp/photon-fusion.7z
+          mkdir -p /tmp/photon-fusion-sdk
+          7z x -y /tmp/photon-fusion.7z -o/tmp/photon-fusion-sdk
+          FUSION_DESCRIPTOR="$(find /tmp/photon-fusion-sdk -type f -name fusion.gdextension -print -quit)"
+          test -n "$FUSION_DESCRIPTOR"
+          FUSION_DIR="$(dirname "$FUSION_DESCRIPTOR")"
+          mkdir -p addons
+          rm -rf addons/fusion
+          cp -a "$FUSION_DIR" addons/fusion
+          test -f addons/fusion/fusion.gdextension
+          echo "Photon Fusion SDK installed:"
+          find addons/fusion -maxdepth 2 -type f | head -40
+
       - name: Normalize GLB assets for Godot
         run: |
           npm install --no-save --no-package-lock @gltf-transform/core @gltf-transform/extensions @gltf-transform/functions meshoptimizer
