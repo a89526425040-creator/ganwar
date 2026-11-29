@@ -36,7 +36,9 @@ func _load_playable_map() -> void:
     var packed := load("res://assets/maps/tactical-hill-town.glb") as PackedScene
     if packed:
         var map_root := packed.instantiate()
-        map_root.name = "TacticalHillTown"
+        map_root.name = "ArcticStationFPS"
+        # The source level is 33.25 x 22 m; enlarge it to a medium-sized combat area.
+        map_root.scale = Vector3.ONE * 1.5
         add_child(map_root)
         _prepare_map_meshes(map_root)
         _create_map_collisions(map_root)
@@ -54,17 +56,21 @@ func _create_map_collisions(node: Node) -> void:
     if node is MeshInstance3D:
         var mesh_instance := node as MeshInstance3D
         if mesh_instance.mesh and mesh_instance.mesh.get_surface_count() > 0:
-            var shape := mesh_instance.mesh.create_trimesh_shape()
-            if shape:
-                var body := StaticBody3D.new()
-                body.name = "MapCollision_" + mesh_instance.name
-                body.collision_layer = 1
-                body.collision_mask = 1
-                add_child(body)
-                body.global_transform = mesh_instance.global_transform
-                var collision := CollisionShape3D.new()
-                collision.shape = shape
-                body.add_child(collision)
+            # Skip tiny decorative details; they do not need physics collision on mobile.
+            var bounds := mesh_instance.mesh.get_aabb().size
+            var largest_axis := maxf(bounds.x, maxf(bounds.y, bounds.z))
+            if largest_axis >= 0.65:
+                var shape := mesh_instance.mesh.create_trimesh_shape()
+                if shape:
+                    var body := StaticBody3D.new()
+                    body.name = "MapCollision_" + mesh_instance.name
+                    body.collision_layer = 1
+                    body.collision_mask = 1
+                    add_child(body)
+                    body.global_transform = mesh_instance.global_transform
+                    var collision := CollisionShape3D.new()
+                    collision.shape = shape
+                    body.add_child(collision)
     for child in node.get_children():
         _create_map_collisions(child)
 
@@ -102,15 +108,15 @@ func _spawn_player() -> void:
     player = PLAYER_SCENE.instantiate() as CharacterBody3D
     player.name = "Player"
     player.add_to_group("player")
-    player.position = Vector3(0.0, 2.0, 8.0)
+    player.position = Vector3(0.0, 2.0, 14.0)
     add_child(player)
 
 func _spawn_enemies() -> void:
     # Three bots keep the first mobile prototype responsive.
     var enemy_positions := [
-        Vector3(-10.0, 2.0, -8.0),
-        Vector3(10.0, 2.0, -12.0),
-        Vector3(0.0, 2.0, -22.0)
+        Vector3(-16.0, 2.0, -10.0),
+        Vector3(16.0, 2.0, -10.0),
+        Vector3(0.0, 2.0, -14.0)
     ]
     for i in range(enemy_positions.size()):
         _create_enemy(enemy_positions[i], i % 2 == 0)
