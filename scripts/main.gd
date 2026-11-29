@@ -216,8 +216,7 @@ func _show_lobby_error(message: String) -> void:
     _set_lobby_buttons_enabled(true)
 
 func _format_photon_error(error: String) -> String:
-    return "ОШИБКА PHOTON\\nЭтап: %s\\nКод статуса: %d (%s)\\nПодключён: %s\\nSDK и настройки: см. диагностику ниже\\nОтвет Photon: %s\\n\\nСделай скрин этого сообщения или перепиши его полностью." % [connection_stage, last_photon_status, _photon_status_name(last_photon_status), str(Fusion.is_connected_to_photon()), error]
-
+    return "ОШИБКА PHOTON\nЭтап: %s\nКод статуса: %d (%s)\nПодключён: %s\nОтвет Photon: %s\nДиагностика: %s\n\nСделай скрин этого сообщения или перепиши его полностью." % [connection_stage, last_photon_status, _photon_status_name(last_photon_status), str(Fusion.is_connected_to_photon()), error, _photon_diagnostics("connection_failed")]
 func _photon_diagnostics(reason: String) -> String:
     var app_id := str(ProjectSettings.get_setting("fusion/connection/app_id", ""))
     var masked_app_id := "<не задан>"
