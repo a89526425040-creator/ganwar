@@ -26,6 +26,6 @@ move_right={"deadzone":0.2,"events":[Object(InputEventKey,"physical_keycode":68)
 jump={"deadzone":0.2,"events":[Object(InputEventKey,"physical_keycode":32)]}
 
 [fusion/connection]
-app_id="1a99a4e9-8cfe-45e2-a6c8-0432da04da4c"
+app_id="7d1e9993-0f21-4205-98fa-6376b58f951b"
 app_version="1.0"
 default_region="eu"
