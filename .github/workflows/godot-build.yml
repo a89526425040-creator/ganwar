@@ -1,4 +1,4 @@
-name: Godot Prototype Build
+name: Godot Android APK Build
 
 on:
   push:
@@ -6,33 +6,13 @@ on:
   workflow_dispatch:
 
 jobs:
-  windows-build:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: Download Godot and templates
-        run: |
-          wget -q https://github.com/godotengine/godot/releases/download/4.5.1-stable/Godot_v4.5.1-stable_linux.x86_64.zip
-          unzip -q Godot_v4.5.1-stable_linux.x86_64.zip
-          chmod +x Godot_v4.5.1-stable_linux.x86_64
-          wget -q https://github.com/godotengine/godot/releases/download/4.5.1-stable/Godot_v4.5.1-stable_export_templates.tpz
-          mkdir -p ~/.local/share/godot/export_templates/4.5.1.stable
-          unzip -q Godot_v4.5.1-stable_export_templates.tpz -d /tmp/godot-templates
-          cp -r /tmp/godot-templates/templates/* ~/.local/share/godot/export_templates/4.5.1.stable/
-      - name: Import project
-        run: ./Godot_v4.5.1-stable_linux.x86_64 --headless --editor --path . --quit
-      - name: Export Windows build
-        run: ./Godot_v4.5.1-stable_linux.x86_64 --headless --path . --export-release "Windows Desktop" GunWar.exe
-      - uses: actions/upload-artifact@v4
-        with:
-          name: GunWar-Windows
-          path: GunWar.exe
-
   android-build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - name: Download Godot and templates
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Download Godot 4.5.1 and export templates
         run: |
           wget -q https://github.com/godotengine/godot/releases/download/4.5.1-stable/Godot_v4.5.1-stable_linux.x86_64.zip
           unzip -q Godot_v4.5.1-stable_linux.x86_64.zip
@@ -41,21 +21,32 @@ jobs:
           mkdir -p ~/.local/share/godot/export_templates/4.5.1.stable
           unzip -q Godot_v4.5.1-stable_export_templates.tpz -d /tmp/godot-templates
           cp -r /tmp/godot-templates/templates/* ~/.local/share/godot/export_templates/4.5.1.stable/
-      - uses: actions/setup-java@v4
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
       - name: Install Android SDK packages
         run: |
           yes | sdkmanager --licenses
           sdkmanager --install "platform-tools" "platforms;android-35" "build-tools;35.0.0"
           echo "ANDROID_HOME=$ANDROID_SDK_ROOT" >> $GITHUB_ENV
           echo "ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT" >> $GITHUB_ENV
-      - name: Import project
+
+      - name: Import Godot project
         run: ./Godot_v4.5.1-stable_linux.x86_64 --headless --editor --path . --quit
+
       - name: Export Android APK
         run: ./Godot_v4.5.1-stable_linux.x86_64 --headless --path . --export-debug "Android" GunWar-debug.apk
-      - uses: actions/upload-artifact@v4
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
         with:
           name: GunWar-Android-APK
           path: GunWar-debug.apk
+          if-no-files-found: error
