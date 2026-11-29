@@ -18,7 +18,8 @@ func _ready() -> void:
 func _make_environment() -> void:
     var world := WorldEnvironment.new()
     var env := Environment.new()
-    env.background_mode = Environment.BG_SKY
+    env.background_mode = Environment.BG_COLOR
+    env.background_color = Color(0.32, 0.43, 0.55)
     env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
     env.ambient_light_color = Color(0.55, 0.62, 0.72)
     env.ambient_light_energy = 0.75
@@ -27,8 +28,8 @@ func _make_environment() -> void:
     add_child(world)
     var sun := DirectionalLight3D.new()
     sun.rotation_degrees = Vector3(-48, -28, 0)
-    sun.light_energy = 1.25
-    sun.shadow_enabled = true
+    sun.light_energy = 1.0
+    sun.shadow_enabled = false
     add_child(sun)
 
 func _load_playable_map() -> void:
@@ -37,18 +38,28 @@ func _load_playable_map() -> void:
         var map_root := packed.instantiate()
         map_root.name = "TacticalHillTown"
         add_child(map_root)
+        _prepare_map_meshes(map_root)
         _create_map_collisions(map_root)
     else:
         _make_fallback_arena()
 
+func _prepare_map_meshes(node: Node) -> void:
+    if node is MeshInstance3D:
+        var mesh_instance := node as MeshInstance3D
+        mesh_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    for child in node.get_children():
+        _prepare_map_meshes(child)
+
 func _create_map_collisions(node: Node) -> void:
     if node is MeshInstance3D:
         var mesh_instance := node as MeshInstance3D
-        if mesh_instance.mesh:
+        if mesh_instance.mesh and mesh_instance.mesh.get_surface_count() > 0:
             var shape := mesh_instance.mesh.create_trimesh_shape()
             if shape:
                 var body := StaticBody3D.new()
                 body.name = "MapCollision_" + mesh_instance.name
+                body.collision_layer = 1
+                body.collision_mask = 1
                 add_child(body)
                 body.global_transform = mesh_instance.global_transform
                 var collision := CollisionShape3D.new()
@@ -83,6 +94,7 @@ func _add_box(label: String, pos: Vector3, size: Vector3, color: Color) -> void:
     var material := StandardMaterial3D.new()
     material.albedo_color = color
     mesh_instance.material_override = material
+    mesh_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
     body.add_child(mesh_instance)
     add_child(body)
 
@@ -94,12 +106,11 @@ func _spawn_player() -> void:
     add_child(player)
 
 func _spawn_enemies() -> void:
+    # Three bots keep the first mobile prototype responsive.
     var enemy_positions := [
-        Vector3(-8.0, 2.0, -5.0),
-        Vector3(7.0, 2.0, -8.0),
-        Vector3(-5.0, 2.0, -14.0),
-        Vector3(10.0, 2.0, 3.0),
-        Vector3(2.0, 2.0, -18.0)
+        Vector3(-10.0, 2.0, -8.0),
+        Vector3(10.0, 2.0, -12.0),
+        Vector3(0.0, 2.0, -22.0)
     ]
     for i in range(enemy_positions.size()):
         _create_enemy(enemy_positions[i], i % 2 == 0)
@@ -124,6 +135,7 @@ func _create_enemy(pos: Vector3, counter_terrorist: bool) -> void:
         var model := model_scene.instantiate() as Node3D
         model.scale = Vector3.ONE
         enemy.add_child(model)
+        _prepare_map_meshes(model)
     else:
         var visual := MeshInstance3D.new()
         var capsule_mesh := CapsuleMesh.new()
