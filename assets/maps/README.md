@@ -1,14 +1,12 @@
-# Station Under Siege — Arctic Station FPS map
+# Tactical Shooter Hill Town
 
 - File: tactical-hill-town.glb
-- Original asset: Station under siege (Arctic Station FPS Kit)
-- Source: https://3dassets.dev/assets/arctic-station-fps-kit-station-under-sie-42311417-starter-scene
-- Direct GLB: https://cdn.3dassets.dev/assets/28553/v1/model.glb
-- Dimensions: 33.254 × 10.023 × 22.006 metres
-- Geometry: 632,111 triangles, 301 meshes
+- Source: https://3dassets.dev/packs/tactical-shooter-hill-town
+- Starter scene: https://cdn.3dassets.dev/assets/27595/v1/model.glb
+- Pack: 85 GLB models, 10.1 MB total
+- Demo walkable area: 41 x 33 metres; the game scales the scene for a larger play area.
 - Licence: CC0 1.0 Universal; commercial use allowed, attribution not required.
 
-The scene contains a snowbound research station, elevated habitat modules,
-connected corridors, a generator hut, helipad, vehicle wreck, ice tunnel,
-snowcat, crates, floodlights and a sandbag emplacement. The game supplies
-player collision, spawn points and combat logic.
+The assembled Mediterranean hill-town scene includes buildings, alleys,
+courtyards, stairs, cover props and objective-site elements. Godot supplies
+gameplay collision and player spawning.
