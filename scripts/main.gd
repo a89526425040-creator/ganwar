@@ -270,8 +270,8 @@ func _load_playable_map() -> void:
     var packed := load("res://assets/maps/tactical-hill-town.glb") as PackedScene
     if packed:
         var map_root := packed.instantiate()
-        map_root.name = "ArcticStationFPS"
-        map_root.scale = Vector3.ONE * 1.5
+        map_root.name = "TacticalShooterHillTown"
+        map_root.scale = Vector3.ONE * 2.0
         add_child(map_root)
         _prepare_map_meshes(map_root)
         _create_map_collisions(map_root)
