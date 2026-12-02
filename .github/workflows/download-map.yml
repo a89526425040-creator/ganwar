@@ -58,6 +58,7 @@ jobs:
             echo "Map already matches the selected asset"
           else
             git commit -m "Replace map with Tactical Shooter Hill Town"
+            git pull --rebase origin main
             git push
             echo "changed=true" >> "$GITHUB_OUTPUT"
           fi
